@@ -159,7 +159,8 @@ export interface BattleMap {
   scorch: Float32Array;
   hill: Float32Array; // hillshade -1..1 (light from the north-west)
   beacons?: { x: number; y: number; owner: number }[]; // Target Acquisition objectives
-  extract?: { x: number; y: number; r: number }; // extraction zone once a mission's objective is met
+  extract?: { x: number; y: number; r: number };
+  cargo?: { x: number; y: number; carrier: number; name: string }; // MOCKUP retrieval // extraction zone once a mission's objective is met
   style?: MapStyle; // layout archetype the map was generated with
 }
 

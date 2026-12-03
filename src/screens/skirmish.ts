@@ -8,7 +8,7 @@ import { RNG } from '../engine/rng';
 import { CHASSIS, chassis, CLASS_NAMES } from '../data/mechs';
 import { newMechFrame, frameStats, weaponSummary } from '../game/frame';
 import { makePilot, Pilot, uniqueCallsign } from '../game/pilot';
-import { setupMission, MissionType, MISSION_INFO, Combatant, pilotTier } from '../combat/missions';
+import { setupMission, MissionType, MISSION_INFO, Combatant, pilotTier, findSpot } from '../combat/missions';
 import { BIOMES, BIOME_INFO, Biome } from '../combat/terrain';
 import { CombatScreen } from './combat';
 import { cbk } from '../engine/util';
@@ -168,6 +168,16 @@ export function quickSkirmish(type: string, seed: number): void {
   const player: Combatant[] = ['HBK-4G', 'CN9-A', 'JR7-D', 'CPLT-C1'].map((id) => { const p = makePilot(r, 2); p.callsign = uniqueCallsign(r, taken); taken.add(p.callsign); return { frame: newMechFrame(id), pilot: p }; });
   ensureIcons(player.map((x) => x.pilot).filter((q): q is Pilot => !!q));
   const rt = setupMission({ type: type as MissionType, difficulty: 4, biome: BIOMES[seed % BIOMES.length], seed, night: new URLSearchParams(location.search).has('night'), employer: 'davion', target: 'liao', player, basePay: 400000 });
+  { // MOCKUP: &carry hands the cargo to a lance 'Mech, &ecarry to an enemy, &near parks the lance beside it
+    const q = new URLSearchParams(location.search), cg = rt.battle.map.cargo, b = rt.battle;
+    const who = q.has('carry') ? rt.playerUnits[2] : q.has('ecarry') ? (rt.enemyUnits.find((e) => e.frame.kind === 'mech') ?? null) : null;
+    if (cg && (who || q.has('near'))) {
+      const lance = rt.playerUnits.filter((p) => p !== who);
+      if (who) { who.x = cg.x; who.y = cg.y; }
+      if (who && q.has('ecarry')) { (who as any)._fleeing = true; const m = b.map; who.ai.goal = [[0, who.y], [m.w - 1, who.y], [who.x, 0], [who.x, m.h - 1]].sort((p, r) => Math.hypot(who.x - p[0], who.y - p[1]) - Math.hypot(who.x - r[0], who.y - r[1]))[0] as [number, number]; b.seen[0].add(who.id); }
+      for (const [k, u] of lance.entries()) { u.x = -9; const sp = findSpot(b, cg.x - (q.has('ecarry') ? 9 : 3) + (k % 2) * 2, cg.y - 3 + k * 2, 4); if (sp) [u.x, u.y] = sp; }
+    }
+  }
   const cs = new CombatScreen(rt, () => app.pop(), `SKIRMISH · ${MISSION_INFO[type as MissionType].name.toUpperCase()}`);
   const q = new URLSearchParams(location.search);
   if (q.has('auto')) { cs.autoplay = true; cs.briefingOpen = false; cs.speed = +(q.get('speed') ?? 1); }

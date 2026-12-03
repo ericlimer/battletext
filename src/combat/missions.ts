@@ -10,7 +10,7 @@ import { Pilot, makePilot, uniqueCallsign } from '../game/pilot';
 import { Battle, Unit, SIDE } from './battle';
 import { Biome, generateMap, MapGenOpts, TERRAIN, BattleMap, dist, computeHillshade, MAP_STYLE_INFO } from './terrain';
 
-export type MissionType = 'battle' | 'assassinate' | 'destroybase' | 'defendbase' | 'ambush' | 'escort' | 'capture';
+export type MissionType = 'battle' | 'assassinate' | 'destroybase' | 'defendbase' | 'ambush' | 'escort' | 'capture' | 'retrieve';
 
 export const MISSION_INFO: Record<MissionType, { name: string; desc: string; glyph: string }> = {
   battle: { name: 'Battle', glyph: '⚔', desc: 'Engage and destroy all hostile forces in the area.' },
@@ -20,6 +20,7 @@ export const MISSION_INFO: Record<MissionType, { name: string; desc: string; gly
   ambush: { name: 'Ambush Convoy', glyph: '»', desc: 'Intercept and destroy a supply convoy before it leaves the map.' },
   escort: { name: 'Escort Convoy', glyph: '«', desc: 'Protect a friendly convoy until it reaches the extraction point.' },
   capture: { name: 'Target Acquisition', glyph: '¤', desc: 'Seize three data beacons held by a defending lance.' },
+  retrieve: { name: 'Retrieval', glyph: '◆', desc: 'Recover cargo and carry it out. No cargo out, no pay.' },
 };
 
 export interface Objective {
@@ -334,8 +335,24 @@ export function setupMission(spec: MissionSpec): MissionRuntime {
       briefing.push(`${tgt.short} has seeded the area with data beacons. Move a unit onto each ◎ with no enemy adjacent to secure it.`);
       break;
     }
+    case 'retrieve': {
+      // MOCKUP: cargo in the DropShip hulk if the map has one, else mid-map
+      playerUnits = place(b, spec.player, 0, pStart[0], pStart[1], 2);
+      const hulk = map.structures.find((st) => st.name === 'Wrecked DropShip');
+      let cx = Math.round(W * 0.6), cy = Math.floor(H / 2) + r.int(-6, 6);
+      if (hulk) { const ti = hulk.tiles[Math.floor(hulk.tiles.length / 2)]; cx = ti % W; cy = ((ti / W) | 0) + 2; }
+      const sp = findSpot(b, cx, cy, 6) ?? [cx, cy];
+      map.cargo = { x: sp[0], y: sp[1], carrier: -1, name: 'black box' };
+      const guards = place(b, enemyLance(3), 1, sp[0] + 6, sp[1], 6, { tag: 'guard' }, 3);
+      for (const g of guards) g.ai.goal = [sp[0], sp[1]];
+      enemyUnits = [...guards];
+      objectives.push({ id: 'cargo', text: 'Recover the black box ◆ and carry it to the extraction zone', primary: true, status: 'active', bonus: 0 });
+      objectives.push({ id: 'quick', text: 'Extract the black box by round 10', primary: false, status: 'active', bonus });
+      briefing.push(`${art(emp.short)} ${emp.short} DropShip went down here. Its flight recorder ◆ is still in the wreck. A 'Mech that ends its move on the ◆ picks it up. The contract pays only when the carrier reaches the extraction zone at your drop point. If the carrier goes down, the box drops where it falls, and ${tgt.short} will grab it and run for its own edge.`);
+      break;
+    }
   }
-  if (t !== 'battle' && t !== 'defendbase') briefing.push('Once the objective is met you are paid, but the job is not over: finish off the remaining hostiles or fall back to the extraction zone at your drop point.');
+  if (t !== 'battle' && t !== 'defendbase' && t !== 'retrieve') briefing.push('Once the objective is met you are paid, but the job is not over: finish off the remaining hostiles or fall back to the extraction zone at your drop point.');
   { const si = MAP_STYLE_INFO[map.style ?? 'open']; briefing.push(`Terrain: ${si.name} — ${si.hint}`); }
   if (spec.night) briefing.push('Night operation: visual range reduced to 360m. Sensors unaffected.');
 
@@ -399,6 +416,7 @@ function orientMission(rt: MissionRuntime, k: number): void {
   m.w = nw; m.h = nh;
   for (const s of m.structures) s.tiles = s.tiles.map(ix);
   if (m.beacons) for (const bc of m.beacons) [bc.x, bc.y] = pt(bc.x, bc.y);
+  if (m.cargo) [m.cargo.x, m.cargo.y] = pt(m.cargo.x, m.cargo.y);
   const turn = (dir: number) => { let d = (dir + rot * 2) % 8; if (flip) d = (8 - d) % 8; return d; };
   for (const u of b.units) {
     [u.x, u.y] = pt(u.x, u.y);
@@ -498,6 +516,20 @@ function installHooks(rt: MissionRuntime): void {
         if (alive(rt.enemyUnits).length === 0 && rt.enemyUnits.every((u) => u.deployed)) { /* keep moving to the beacons */ }
         break;
       }
+      case 'retrieve': {
+        const cg = b.map.cargo!;
+        const car = b.units.find((u) => u.id === cg.carrier);
+        if (car && !car.alive) cg.carrier = -1;
+        if (cg.carrier < 0) {
+          const pick = b.units.find((u) => u.alive && u.deployed && u.frame.kind === 'mech' && u.x === cg.x && u.y === cg.y);
+          if (pick) { cg.carrier = pick.id; b.say(`${b.displayName(pick)} has the black box.`, SIDE(pick.team) === 0 ? '#4ad4e8' : '#f0a830'); }
+        }
+        const c2 = b.units.find((u) => u.id === cg.carrier);
+        if (c2) { cg.x = c2.x; cg.y = c2.y; }
+        if (c2 && !b.map.extract) { const p0 = rt.playerUnits[0]; b.map.extract = { x: p0.startX, y: p0.startY, r: 2.5 }; }
+        obj(rt, 'cargo')!.progress = !c2 ? 'on the ground' : SIDE(c2.team) === 0 ? `carried by ${c2.name}` : `ENEMY ${b.displayName(c2)} has it`;
+        break;
+      }
       case 'escort': {
         const cv = b.units.filter((u) => u.team === 2 && u.tag === 'convoy');
         const dead = cv.filter((u) => !u.alive).length, safe = cv.filter((u) => u.fled).length;
@@ -547,7 +579,7 @@ function installHooks(rt: MissionRuntime): void {
   };
   b.hooks.check = () => {
     const r = update();
-    if (r !== 'win' || t === 'battle' || t === 'defendbase') return r;
+    if (r !== 'win' || t === 'battle' || t === 'defendbase' || t === 'retrieve') return r;
     const foes = b.units.filter((u) => SIDE(u.team) === 1 && u.alive && !u.fled && u.deployed && u.tag !== 'convoy');
     const done = (): 'win' => {
       const o = obj(rt, 'extract');

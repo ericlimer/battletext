@@ -154,6 +154,7 @@ export class CombatScreen implements Screen {
         out.set(y * m.w + x, dx || dy ? { color: col, glyph: '·' } : { color: col, glyph: '◎', force: true });
       }
     }
+    if (m.cargo && m.cargo.carrier < 0) out.set(m.cargo.y * m.w + m.cargo.x, { color: '#f0c040', glyph: '◆', force: true });
     if (m.extract) {
       const ex = m.extract, r = Math.ceil(ex.r);
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -1512,6 +1513,18 @@ export class CombatScreen implements Screen {
       const facing = un.frame.kind === 'turret' ? -1 : (un === this.sel && this.mode === 'facing') ? this.facingDir : un.facing;
       d.wide(sx, sy, glyph, fg, bg, facing, un.team === 0 ? '#bfe8ff' : '#ffc0b0');
       // The assassination target wears a gold halo so it can't be lost in a crowd
+      // MOCKUP: the cargo carrier wears a cyan (ours) or gold (theirs) ring and a ◆ beside its glyph
+      if (m.cargo && m.cargo.carrier === un.id) {
+        const cc = SIDE(un.team) === 0 ? '#4ad4e8' : '#ffd050';
+        const a = 0.3 + 0.12 * Math.sin(this.time * 4);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const cx = sx + dx * 2, cy = sy + dy;
+          if (cx < MX || cy < MY || cx >= MX + VW * 2 || cy >= MY + VH) continue;
+          for (const k of [0, 1]) { const i = cy * COLS + cx + k; d.bg[i] = lerp(d.bg[i], cc, a); }
+        }
+        if (sx + 2 < MX + VW * 2 && sy - 1 >= MY) d.text(sx + 2, sy - 1, '◆', cc);
+      }
       if (un.tag === 'target') {
         const a = 0.36 + 0.12 * Math.sin(this.time * 4);
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -1934,6 +1947,7 @@ export class CombatScreen implements Screen {
       d.text(x + 1, yy, this.glyphOf(u), u.alive && u.team === 0 && u.pilot ? u.pilot.color : col, bg, 99, true);
       if (u.team === 0 && u.pilot) d.text(x + 4, yy, u.pilot.sigil, u.alive ? u.pilot.color : C.faint, bg);
       d.text(x + 6, yy, (u.team === 0 ? u.name : b.chassisName(u)).slice(0, 11), u.alive ? C.bright : C.faint, bg);
+      if (b.map.cargo?.carrier === u.id) d.text(x + 5, yy, '◆', '#4ad4e8', bg);
       d.text(x + 18, yy, frameTitle(f).slice(0, 18), C.dim, bg);
       const status = !u.alive ? (u.fled ? 'EXITED' : u.destroyHow === 'eject' ? 'EJECTED' : 'DESTROYED') : u.acted ? 'done' : u.shutdown ? 'SHUTDOWN' : u.phase === b.phase ? 'READY' : `ph ${u.phase}`;
       d.text(x + PW - 1 - status.length, yy, status, !u.alive ? (u.fled ? C.green : C.red) : status === 'SHUTDOWN' ? '#ff6a2a' : status === 'READY' ? C.accent : C.faint, bg);
@@ -2000,7 +2014,8 @@ export class CombatScreen implements Screen {
     const d = ui.d, b = this.b;
     const side = SIDE(u.team);
     const col = u.team === 0 ? C.player : u.team === 2 ? C.ally : C.enemy;
-    const hdr = u.pilot && u.team === 0 ? `${u.pilot.callsign.toUpperCase()} · ${frameTitle(u.frame)}` : frameTitle(u.frame);
+    const carry = b.map.cargo?.carrier === u.id ? '◆ ' : '';
+    const hdr = carry + (u.pilot && u.team === 0 ? `${u.pilot.callsign.toUpperCase()} · ${frameTitle(u.frame)}` : frameTitle(u.frame));
     ui.header(x, y, PW, hdr, C.bg, side === 0 ? '#3a9ac0' : '#c04a3a');
     d.text(x + PW - 1 - classTag(u.frame).length, y, classTag(u.frame), C.bg, undefined, 99, true);
     y++;
