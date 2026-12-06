@@ -22,6 +22,7 @@ import { surveyOf, drawSurvey, tileColor, oppositionEstimate, likelyLance, defau
 import { skillLine, simpleBar, healthPips, weaponTip, roleTag } from './widgets';
 import { item } from '../data/items';
 import { chassis } from '../data/mechs';
+import { chainOf } from './mock4';
 
 export function drawContractsTab(ui: UI, argo: ArgoScreen, x: number, y: number, w: number, h: number): void {
   const d = ui.d, c = company!;
@@ -52,7 +53,9 @@ export function drawContractsTab(ui: UI, argo: ArgoScreen, x: number, y: number,
     d.text(lx + 44, ly, cbk(k.pay).padStart(8), C.cbill, bg);
     d.ctext(lx + 2, ly + 1, `${mi.name} · {${emp.color}}${emp.short}{/} vs {${tgt.color}}${tgt.short}{/}`, C.dim, bg, lw - 4);
     const where = k.sysId ? `{#5fd0e8}${sys(c, k.sysId).name} (${route(c.systems, c.location, k.sysId, travelMult(c))?.days ?? '?'}d){/} · ` : '';
-    d.ctext(lx + 2, ly + 2, `${where}${BIOME_INFO[k.biome].name}${k.night ? ' · night' : ''} · ${k.booked ? '{#6ad46a}BOOKED{/}' : `expires in ${k.expires - c.day}d`}${locked ? ' · {#e8503a}MRB TOO LOW{/}' : ''}`, C.faint, bg, lw - 4);
+    const ch = chainOf(k);
+    if (ch) d.ctext(lx + 2, ly + 2, `{#5fd0e8}◆ ${ch.length}-DROP CONTRACT{/} · ${ch.map((s) => MISSION_INFO[s.type].glyph).join(' → ')} · no repairs between drops`, C.faint, bg, lw - 4);
+    else d.ctext(lx + 2, ly + 2, `${where}${BIOME_INFO[k.biome].name}${k.night ? ' · night' : ''} · ${k.booked ? '{#6ad46a}BOOKED{/}' : `expires in ${k.expires - c.day}d`}${locked ? ' · {#e8503a}MRB TOO LOW{/}' : ''}`, C.faint, bg, lw - 4);
   }, 4);
   if (clicked >= 0) st.sel = clicked;
   const k = list[Math.min(st.sel, list.length - 1)];
@@ -82,6 +85,13 @@ export function drawContractsTab(ui: UI, argo: ArgoScreen, x: number, y: number,
   d.ctext(dx + 3, yy++, `Your lance: {#f2f6f8}${lanceT}t{/}  {${oc}}${ot}{/} {#6d7f8a}(firepower × armor, pilots counted · ${odds.ratio.toFixed(2)}×){/}${c.storage.length ? ` {#f0c040}· ${c.storage.length} in storage{/}` : ''}`, C.dim, undefined, dw - 6);
   if (MISSION_RISK[k.type]) d.ctext(dx + 3, yy++, `{#6d7f8a}Risk:{/} ${MISSION_RISK[k.type]}`, C.dim, undefined, dw - 6);
   yy += 1;
+  const chn = chainOf(k);
+  if (chn) {
+    d.ctext(dx + 3, yy++, `{#5fd0e8}◆ MULTI-DROP CONTRACT{/}  {#6d7f8a}${chn.length} drops on ${sys(c).name}. Damage, ammo and injuries carry between drops; only field repairs.{/}`, C.dim, undefined, dw - 6);
+    chn.forEach((s, i) => d.ctext(dx + 5, yy++, `${i + 1}. ${MISSION_INFO[s.type].glyph} {#f2f6f8}${MISSION_INFO[s.type].name}{/} — ${s.name}  {#f0c850}${Math.round(s.pay * 100)}% of pay{/}`, C.dim, undefined, dw - 8));
+    d.ctext(dx + 5, yy++, `Finish all ${chn.length}: chain bonus {#f0c850}+${cbk(k.pay * 0.2)}{/}. Withdraw between drops to keep what you've earned.`, C.dim, undefined, dw - 8);
+    yy += 1;
+  }
   for (const o of rt.objectives) {
     d.ctext(dx + 3, yy++, `${o.primary ? '{#f0a830}■ PRIMARY{/} ' : '{#6d7f8a}◇ OPTIONAL{/}'} ${o.text}${o.bonus ? ` {#f0c850}(+${cbk(o.bonus)}){/}` : ''}`, C.text, undefined, dw - 6);
   }

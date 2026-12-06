@@ -5,6 +5,7 @@ import { App, setApp } from './screens/app';
 import { TitleScreen } from './screens/title';
 import { quickSkirmish } from './screens/skirmish';
 import { ArtSheetScreen } from './screens/portrait';
+import { mock4 } from './screens/mock4';
 import { initTelemetry, track, currentScreen } from './game/telemetry';
 
 async function boot(): Promise<void> {
@@ -30,6 +31,7 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', () => d.resize());
   const params = new URLSearchParams(location.search);
   if (params.has('artsheet')) { const sh = new ArtSheetScreen(); sh.page = +(params.get('page') ?? 0); app.push(sh); }
+  else if (params.has('mock4')) mock4(params.get('mock4') || 'board');
   else if (params.has('skirmish')) quickSkirmish(params.get('skirmish') || 'battle', +(params.get('seed') ?? 1));
   else app.push(new TitleScreen());
   let last = performance.now();
