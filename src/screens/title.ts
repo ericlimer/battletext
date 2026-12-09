@@ -6,7 +6,8 @@ import { UI } from '../engine/ui';
 import { C, lerp, scale } from '../engine/color';
 import { COLS, ROWS } from '../engine/display';
 import { SkirmishScreen } from './skirmish';
-import { hasSave, loadGame, importSave } from '../game/save';
+import { hasSave, loadGame, importSave, hasBattle, company } from '../game/save';
+import { resumeCareerBattle } from './contracts';
 import { NewCareerScreen } from './newcareer';
 import { ArgoScreen } from './argo';
 import { HelpScreen } from './help';
@@ -29,7 +30,12 @@ export class TitleScreen implements Screen {
   t = 0;
   msg = '';
   art: string[];
+  /** A career battle was in progress when the page went away; Ironman careers can only resume it. */
+  battle = false;
+  ironman = false;
+  confirmAbandon = false;
   constructor() {
+    if (hasBattle() && hasSave() && loadGame()) { this.battle = true; this.ironman = !!company?.ironman; }
     const forced = +(new URLSearchParams(location.search).get('titlemech') ?? 0);
     this.art = (TITLE_ART[forced - 1] ?? TITLE_ART[Math.floor(Math.random() * TITLE_ART.length)]).px;
     for (let i = 0; i < 160; i++) this.stars.push({ x: Math.random() * COLS, y: Math.random() * ROWS, z: Math.random() });
@@ -71,7 +77,19 @@ export class TitleScreen implements Screen {
       if (ui.button(lx + 2, y, label, { key, w: 30, style: 'block', tip, disabled })) fn();
       y += 2;
     };
-    item('Continue Career', 'C', 'Resume your saved mercenary company.', () => {
+    if (this.battle && hasBattle()) {
+      item('Resume Battle', 'C', 'Your lance is still in the field: pick the battle up at the start of the round it was on.', () => {
+        if (!loadGame()) { this.msg = 'Save could not be loaded.'; return; }
+        const err = resumeCareerBattle(new ArgoScreen());
+        if (err) { this.msg = err; this.battle = false; }
+      });
+      if (!this.ironman) item(this.confirmAbandon ? 'Confirm: Abandon Battle' : 'Abandon Battle', 'A', 'Withdraw from the contract as it stands: damage and injuries so far stay, the employer counts it as a withdrawal (or as extraction, if the objective was already met).', () => {
+        if (!this.confirmAbandon) { this.confirmAbandon = true; return; }
+        if (!loadGame()) { this.msg = 'Save could not be loaded.'; return; }
+        const err = resumeCareerBattle(new ArgoScreen(), true);
+        if (err) { this.msg = err; this.battle = false; }
+      });
+    } else item('Continue Career', 'C', 'Resume your saved mercenary company.', () => {
       const g = loadGame();
       if (g) app.reset(new ArgoScreen()); else this.msg = 'Save could not be loaded.';
     }, !save);

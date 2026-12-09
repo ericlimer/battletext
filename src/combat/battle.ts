@@ -147,8 +147,8 @@ export class Battle {
   active: Unit | null = null;
   heatMult: number;
   hooks: { roundStart?: (b: Battle) => void; check?: (b: Battle) => '' | 'win' | 'loss'; withdrawn?: () => 'win' | 'withdraw'; destroyed?: (b: Battle, u: Unit) => void; structDestroyed?: (b: Battle, s: Structure) => void;
-    /** A round has begun and nobody has acted yet: a clean point to snapshot the battle. */
-    roundReady?: (b: Battle) => void } = {};
+    /** A round has begun and nobody has acted yet (or the battle is over and its last events have played): a clean point to snapshot the battle. */
+    checkpoint?: (b: Battle) => void } = {};
   log: { text: string; color?: string; round: number }[] = [];
   nextId = 1;
   visualRange: number;
@@ -262,7 +262,7 @@ export class Battle {
     }
     this.updateVisibility();
     this.check(); // refresh objective progress ("round N of 11", a target that just bolted) before anyone acts
-    if (!this.result) this.hooks.roundReady?.(this);
+    if (!this.result) this.hooks.checkpoint?.(this);
   }
 
   /** Units that may act right now for a side, in the current phase. */

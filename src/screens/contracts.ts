@@ -6,7 +6,9 @@ import { C, lerp, healthColor } from '../engine/color';
 import { COLS, ROWS } from '../engine/display';
 import type { ArgoScreen } from './argo';
 import { skulls } from './argo';
-import { company, saveGame, saveBackup } from '../game/save';
+import { company, saveGame, saveBackup, saveBattle, loadBattle, clearBattle } from '../game/save';
+import { takeSnapshot, restoreSnapshot } from '../combat/snapshot';
+import type { MissionRuntime } from '../combat/missions';
 import { Company, Contract, Negotiation, negotiate, negotiateShares, maxShares, maxContractDiff, sys, mechReady, mrbLevel, PARTS_NEEDED, maxSlider, contractDays, workQueueDays, startTravel, travelMult } from '../game/company';
 import { route } from '../game/world';
 import { MISSION_INFO } from '../combat/missions';
@@ -350,13 +352,42 @@ export class DropScreen implements Screen {
     saveBackup(c);
     const rt = launchContract(c, this.k, lance);
     saveGame(c);
-    const k = this.k, n = this.n, argo = this.argo;
-    app.replace(new CombatScreen(rt, (done) => {
-      const res = resolveContract(company!, k, n, done);
-      saveGame(company!);
-      app.replace(new AftermathScreen(res, argo));
-    }, `${k.name.toUpperCase()}`));
+    app.replace(careerCombat(rt, this.k, this.n, this.argo, { mechs: lance.map((l) => l.mech.uid), pilots: lance.map((l) => l.pilot.id) }));
   }
+}
+
+/** A career battle. It is written to its own save at the start of every round (and once more when it ends),
+ *  so a reload resumes it instead of losing it; the contract is settled, and that save cleared, when it ends. */
+function careerCombat(rt: MissionRuntime, k: Contract, n: Negotiation, argo: ArgoScreen, ids: { mechs: string[]; pilots: string[] }, resumed = false): CombatScreen {
+  const title = k.name.toUpperCase();
+  rt.battle.hooks.checkpoint = () => { saveBattle({ contractId: k.id, seed: k.seed, neg: n, title, ...ids, snap: takeSnapshot(rt) }); };
+  return new CombatScreen(rt, (done) => {
+    const res = resolveContract(company!, k, n, done);
+    saveGame(company!);
+    clearBattle();
+    app.replace(new AftermathScreen(res, argo));
+  }, title, resumed);
+}
+
+/** Rebuilds the career battle that was in progress when the page went away. `abandon` withdraws from it
+ *  on the spot instead (damage and injuries so far stand). Returns an error, or '' once the screens are up. */
+export function resumeCareerBattle(argo: ArgoScreen, abandon = false): string {
+  const c = company!, sb = loadBattle();
+  if (!sb) return 'There is no battle to resume.';
+  const k = Object.values(c.contracts).flat().find((x) => x.id === sb.contractId && x.seed === sb.seed);
+  const mechs = sb.mechs.map((u) => c.mechs.find((m) => m.uid === u));
+  const pilots = sb.pilots.map((id) => c.pilots.find((p) => p.id === id && !p.dead));
+  const rt = k && mechs.every(Boolean) && pilots.every(Boolean) ? restoreSnapshot(sb.snap, mechs.map((m, i) => ({ frame: m!, pilot: pilots[i]! }))) : null;
+  if (!k || !rt) { clearBattle(); return 'The saved battle no longer matches this career and was discarded.'; }
+  app.reset(argo);
+  if (!abandon) { app.push(careerCombat(rt, k, sb.neg, argo, { mechs: sb.mechs, pilots: sb.pilots }, true)); return ''; }
+  // Same as ordering the withdrawal in the field: once the objective is met it counts as extracting
+  rt.battle.finish(rt.battle.hooks.withdrawn?.() ?? 'withdraw');
+  const res = resolveContract(c, k, sb.neg, rt);
+  saveGame(c);
+  clearBattle();
+  app.push(new AftermathScreen(res, argo));
+  return '';
 }
 
 // ---- After action -----------------------------------------------------------------------------

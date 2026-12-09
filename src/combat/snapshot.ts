@@ -8,8 +8,8 @@
 import { frameStats } from '../game/frame';
 import { MissionRuntime, MissionSpec, Combatant, setupMission } from './missions';
 
-/** Battle fields that are not state: rebuilt by setupMission, or transient. */
-const SKIP = new Set(['map', 'rng', 'units', 'events', 'hooks', 'active']);
+/** Battle fields that are not state: rebuilt by setupMission, or only set while an attack resolves. */
+const SKIP = new Set(['map', 'rng', 'units', 'events', 'hooks', 'active', 'volley', 'critBuf', 'sayBuf', 'pendingKnock', 'volleyName']);
 const TYPED: Record<string, new (a: number[]) => ArrayLike<number>> = { Uint8Array, Int16Array, Float32Array, Float64Array, Int32Array, Uint16Array };
 
 function replacer(this: unknown, _k: string, v: unknown): unknown {

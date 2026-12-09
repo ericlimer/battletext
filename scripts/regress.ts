@@ -117,7 +117,7 @@ for (let o = 0; o < 8; o++) {
     const lance = () => generateForce(new RNG(70 + i), 6, 'davion', 4, { noVehicles: true });
     const rt = setupMission({ ...spec, player: lance() });
     let snap: string | null = null;
-    rt.battle.hooks.roundReady = (b) => { if (b.round === 3 && !snap) snap = JSON.stringify(takeSnapshot(rt)); };
+    rt.battle.hooks.checkpoint = (b) => { if (b.round === 3 && !snap) snap = JSON.stringify(takeSnapshot(rt)); };
     rt.battle.start();
     step(rt, 9);
     if (!snap) { check(false, `snapshot ${type}: never reached round 3 (${rt.battle.result})`); continue; }

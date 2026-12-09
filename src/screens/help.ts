@@ -64,6 +64,8 @@ const PAGES: [string, string[]][] = [
   ['CAREER', [
     '{#f0a830}Contracts.{/} Each system offers contracts of varying difficulty (■ = one skull). Negotiate between C-Bills and salvage shares. Your MRB rating limits the difficulty you can accept; complete contracts to raise it. Reputation with factions improves pay and prices.',
     '',
+    '{#f0a830}Battles are saved.{/} A career battle is saved at the start of every round. If the page reloads or closes mid-fight, the title screen offers Resume Battle: you pick it up at the start of that round. Outside Ironman you can instead Abandon Battle, which counts as withdrawing.',
+    '',
     '{#f0a830}Salvage.{/} After a successful contract you pick your priority salvage from the pool — weapons, equipment and \'Mech parts. The rest of your shares are assigned randomly. Three parts of the same chassis let you assemble a new \'Mech in the Mech Bay.',
     '',
     '{#f0a830}Time and money.{/} Every 30 days you pay salaries, \'Mech upkeep and Argo costs. Repairs, refits and healing take time. Use Advance (Space) to pass time until something finishes. Two months in debt and the company is bankrupt.',
