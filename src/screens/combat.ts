@@ -99,11 +99,22 @@ export class CombatScreen implements Screen {
   glyphs = new Map<number, string>();
   playingTeam = 0;
 
-  constructor(public rt: MissionRuntime, public onDone: (rt: MissionRuntime) => void, public title = '') {
+  /** `resumed`: the battle was restored from a snapshot and is already under way. */
+  constructor(public rt: MissionRuntime, public onDone: (rt: MissionRuntime) => void, public title = '', public resumed = false) {
     this.b = rt.battle;
-    this.b.start();
+    if (resumed) {
+      // Pick up where the snapshot left off: no opening shot, and the log so far back in the panel
+      this.openingDone = true;
+      this.briefingOpen = false;
+      for (const l of this.b.log.slice(-300)) {
+        const pu = rt.playerUnits.find((u) => u.pilot && l.text.startsWith(u.pilot.callsign));
+        this.logLines.push({ text: l.text, color: l.color, icon: pu?.pilot ? [pu.pilot.sigil, pu.pilot.color] : undefined });
+      }
+      this.logLines.push({ text: `── Battle resumed at round ${this.b.round} ──`, color: '#5fd0e8' });
+      this.logScroll.scroll = 1e9;
+    } else this.b.start();
     const sp = rt.spec;
-    track('mission_start', { type: sp.type, diff: sp.difficulty, biome: sp.biome, night: !!sp.night, title, lance: rt.playerUnits.map((u) => `${u.frame.defId}/${u.pilot?.callsign ?? '?'}`), enemies: rt.enemyUnits.length });
+    track(resumed ? 'mission_resume' : 'mission_start', { type: sp.type, diff: sp.difficulty, biome: sp.biome, night: !!sp.night, title, lance: rt.playerUnits.map((u) => `${u.frame.defId}/${u.pilot?.callsign ?? '?'}`), enemies: rt.enemyUnits.length });
     this.missionT0 = Date.now();
     this.pull();
     const p = rt.playerUnits[0];
@@ -834,7 +845,11 @@ export class CombatScreen implements Screen {
     if (this.showHelp) this.drawHelp(ui);
     if (this.inspect) this.drawInspect(ui);
     if (this.confirmWithdraw) this.drawWithdraw(ui);
-    if (this.b.result && idle && !this.queue.length) this.drawResult(ui);
+    if (this.b.result && idle && !this.queue.length) {
+      // The finished battle is saved too, so a reload on this screen doesn't replay the last round
+      if (!this.resultShown) { this.resultShown = true; this.b.hooks.checkpoint?.(this.b); }
+      this.drawResult(ui);
+    }
   }
 
   // ---- Input ----------------------------------------------------------------------------
@@ -1309,6 +1324,7 @@ export class CombatScreen implements Screen {
     const b = this.b, d = ui.d, m = b.map;
     if (!this.openingDone && !this.briefingOpen && !this.autoplay && OPTS.opening) {
       this.openingDone = true;
+      this.briefingOpen = false;
       const mine = b.units.filter((u) => u.alive && u.deployed && SIDE(u.team) === 0);
       if (mine.length) this.opening = { t0: this.time, x: mine.reduce((a, u) => a + u.x, 0) / mine.length, y: mine.reduce((a, u) => a + u.y, 0) / mine.length };
     }

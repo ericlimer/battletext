@@ -44,7 +44,7 @@ It plays best at 1280×768 or larger, using mouse and keyboard. Buttons show the
 - Markets are per system, with stock driven by planet tags and prices affected by reputation. There are +/++/+++ weapon variants and rare LosTech. Pirate and frontier systems host a members-only black market.
 - The Finance screen has expense levels from Spartan to Extravagant, a funds-history chart and a career ledger. Morale also moves with mission results and deaths; Inspired crews learn faster and miserable ones desert. You can take emergency loans, and you can go bankrupt.
 - There are fourteen Argo upgrades: MechTech crews, 'Mech bay pods, medbay, training pods, hydroponics, drive tuning, an automated armory, a tactical operations center and more. Each takes days to install.
-- Around thirty random events come with choices, some triggered by the company's situation (injuries, money, morale, pilot quirks). The career ends with a score. Saving is automatic, and you can also export and import save files.
+- Around thirty random events come with choices, some triggered by the company's situation (injuries, money, morale, pilot quirks). The career ends with a score. Saving is automatic, and you can also export and import save files. A battle in progress is saved at the start of every round: after a reload the title screen offers Resume Battle (or, outside Ironman, Abandon Battle, which counts as a withdrawal).
 
 **Skirmish:** build two lances under a C-Bill budget, then pick the mission type, biome and time of day.
 

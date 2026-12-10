@@ -2,6 +2,8 @@
 import { RNG } from '../src/engine/rng';
 import { setupMission, generateForce, objectivesSummary } from '../src/combat/missions';
 import { aiTakeTurn } from '../src/combat/ai';
+import { takeSnapshot, restoreSnapshot, BattleSnapshot } from '../src/combat/snapshot';
+import type { MissionRuntime, MissionType } from '../src/combat/missions';
 import { COLORS as PILOT_COLORS, COMMANDER_COLOR } from '../src/game/pilot';
 let fails = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
@@ -101,6 +103,32 @@ for (let o = 0; o < 8; o++) {
   while (!b.result && g++ < 800 && b.round < 3) { const n = b.advance(); if (n.who === 'none' || b.round >= 3) break; aiTakeTurn(b, n.who === 'ai' ? n.unit! : b.pending(0).find((x) => x.team === 0)!); }
   const o = rt.objectives.find((x) => x.id === 'target')!;
   check(b.round < 3 || b.result !== '' || o.status !== 'active' || !!o.progress?.includes(`round ${b.round} of `) || !!o.progress?.startsWith('ESCAPING'), `assassinate: progress matches the round at round start (r${b.round}: ${o.progress})`);
+}
+
+// A battle snapshotted at the start of a round and restored plays on exactly as if it had never stopped
+{
+  const types: MissionType[] = ['battle', 'assassinate', 'destroybase', 'defendbase', 'ambush', 'escort', 'capture'];
+  const print = (rt: MissionRuntime) => JSON.stringify({ r: rt.battle.round, p: rt.battle.phase, res: rt.battle.result, rng: rt.battle.rng.state, log: rt.battle.log.length, last: rt.battle.log.slice(-3).map((l) => l.text),
+    o: rt.objectives.map((o) => `${o.id}:${o.status}:${o.progress ?? ''}`), s: rt.battle.map.structures.map((x) => x.hp),
+    u: rt.battle.units.map((u) => [u.x, u.y, u.facing, u.heat, u.stab, u.alive, u.fled, u.deployed, u.frame.armor, u.frame.struct, u.frame.items.map((c: any) => `${c.dead ? 1 : 0}${c.ammo ?? ''}`).join(','), u.pilot?.injuries]) });
+  const step = (rt: MissionRuntime, until: number) => { const b = rt.battle; let g = 0; while (!b.result && g++ < 4000 && b.round < until) { const n = b.advance(); if (n.who === 'none' || b.round >= until) break; aiTakeTurn(b, n.who === 'ai' ? n.unit! : b.pending(0).find((x) => x.team === 0)!); } };
+  for (const [i, type] of types.entries()) {
+    const spec = { type, difficulty: 7, biome: 'highlands' as const, seed: 300 + i, night: i % 3 === 0, employer: 'davion', target: 'liao', basePay: 400000, morale: 30 };
+    const lance = () => generateForce(new RNG(70 + i), 6, 'davion', 4, { noVehicles: true });
+    const rt = setupMission({ ...spec, player: lance() });
+    let snap: string | null = null;
+    rt.battle.hooks.checkpoint = (b) => { if (b.round === 3 && !snap) snap = JSON.stringify(takeSnapshot(rt)); };
+    rt.battle.start();
+    step(rt, 9);
+    if (!snap) { check(false, `snapshot ${type}: never reached round 3 (${rt.battle.result})`); continue; }
+    const back = restoreSnapshot(JSON.parse(snap) as BattleSnapshot, lance());
+    if (!back) { check(false, `snapshot ${type}: restore refused`); continue; }
+    check(back.battle.round === 3 && back.playerUnits.length === rt.playerUnits.length, `snapshot ${type}: restored at round 3`);
+    step(back, 9);
+    const a = print(rt), z = print(back);
+    check(a === z, `snapshot ${type}: restored battle plays out the same as the uninterrupted one (r${rt.battle.round}${rt.battle.result ? ' ' + rt.battle.result : ''}, ${(snap as string).length >> 10}KB)`);
+    if (a !== z) { const A = JSON.parse(a), Z = JSON.parse(z); for (const k of Object.keys(A)) if (JSON.stringify(A[k]) !== JSON.stringify(Z[k])) console.log('   differs:', k, JSON.stringify(A[k]).slice(0, 200), '\n           vs', JSON.stringify(Z[k]).slice(0, 200)); }
+  }
 }
 
 process.exit(fails ? 1 : 0);

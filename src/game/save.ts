@@ -3,6 +3,8 @@
 import { Company, settleHires } from './company';
 import { ensureIcons } from './pilot';
 import { applyFixes } from './fixes';
+import type { Negotiation } from './company';
+import type { BattleSnapshot } from '../combat/snapshot';
 
 const KEY = 'battletext.career.v1';
 export let company: Company | null = null;
@@ -48,6 +50,38 @@ export function loadGame(): Company | null {
 
 export function deleteSave(): void {
   try { localStorage.removeItem(KEY); localStorage.removeItem(BACKUP); } catch { /* ignore */ }
+  clearBattle();
+}
+
+/** A career battle in progress, written at the start of every round so a reload can resume it. */
+const BATTLE = 'battletext.battle.v1';
+export interface SavedBattle {
+  /** The contract being fought (it stays on the board until resolveContract). */
+  contractId: string;
+  seed: number;
+  neg: Negotiation;
+  title: string;
+  /** Company 'Mech uids and MechWarrior ids, in the order they deployed. */
+  mechs: string[];
+  pilots: string[];
+  snap: BattleSnapshot;
+}
+export function saveBattle(sb: SavedBattle): boolean {
+  try { localStorage.setItem(BATTLE, JSON.stringify(sb)); return true; } catch { return false; }
+}
+export function loadBattle(): SavedBattle | null {
+  try {
+    const s = localStorage.getItem(BATTLE);
+    if (!s) return null;
+    const sb = JSON.parse(s) as SavedBattle;
+    return sb && sb.snap && Array.isArray(sb.mechs) && Array.isArray(sb.pilots) ? sb : null;
+  } catch { return null; }
+}
+export function hasBattle(): boolean {
+  try { return !!localStorage.getItem(BATTLE); } catch { return false; }
+}
+export function clearBattle(): void {
+  try { localStorage.removeItem(BATTLE); } catch { /* ignore */ }
 }
 
 /** Non-ironman careers keep a snapshot taken before each deployment. */
@@ -68,6 +102,7 @@ export function restoreBackup(): Company | null {
     prepare(c);
     company = c;
     saveGame(c);
+    clearBattle();
     return c;
   } catch { return null; }
 }
@@ -103,6 +138,7 @@ export function importSave(text: string): boolean {
     prepare(c);
     company = c;
     saveGame(c);
+    clearBattle();
     return true;
   } catch { return false; }
 }
