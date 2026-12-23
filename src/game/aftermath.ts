@@ -13,7 +13,7 @@ import { cb } from '../engine/util';
 export interface SalvageEntry { kind: 'part' | 'item'; id: string; label: string; value: number; }
 
 /** One MechWarrior's fight, for the after-action report. */
-export interface PilotCombat { dealt: number; taken: number; hits: number; fired: number; kills: string[]; top: boolean }
+export interface PilotCombat { dealt: number; taken: number; shotsHit: number; shotsFired: number; kills: string[]; top: boolean }
 
 export interface MissionResult {
   contract: Contract;
@@ -24,8 +24,8 @@ export interface MissionResult {
   repChanges: [string, number][];
   mrbGain: number;
   xp: [Pilot, number][];
-  /** Combat breakdown per MechWarrior, in the same order as `xp` (missing in results from older saves). */
-  combat?: PilotCombat[];
+  /** Combat breakdown per MechWarrior, in the same order as `xp`. */
+  combat: PilotCombat[];
   casualties: string[];
   mechsLost: string[];
   /** 'Mechs written off this mission, with why the wreck was not recovered. */
@@ -104,7 +104,7 @@ export function resolveContract(c: Company, k: Contract, neg: Negotiation, rt: M
   const { primaryOk, bonus } = objectivesSummary(rt);
   const win = outcome === 'win' && primaryOk;
   const lines: string[] = [];
-  const res: MissionResult = { contract: k, neg, outcome: win ? 'win' : outcome === 'withdraw' ? 'withdraw' : 'loss', pay: 0, bonus: 0, repChanges: [], mrbGain: 0, xp: [], casualties: [], mechsLost: [], pool: [], salvageShares: 0, priority: 0, repairCost: 0, lines, days: 0 };
+  const res: MissionResult = { contract: k, neg, outcome: win ? 'win' : outcome === 'withdraw' ? 'withdraw' : 'loss', pay: 0, bonus: 0, repChanges: [], mrbGain: 0, xp: [], combat: [], casualties: [], mechsLost: [], pool: [], salvageShares: 0, priority: 0, repairCost: 0, lines, days: 0 };
   c.stats.missions++;
   res.deployed = rt.playerUnits.map((u) => u.frame.uid);
   if (!win) res.failed = outcome === 'withdraw' ? ['The lance withdrew before the objectives were met.'] : [...rt.objectives.filter((o) => o.primary && o.status !== 'done').map((o) => `${o.status === 'failed' ? 'Failed' : 'Not achieved'}: ${o.text}${o.progress ? ` (${o.progress})` : ''}`), ...(rt.playerUnits.every((u) => !u.alive || u.fled) && rt.playerUnits.some((u) => !u.alive) ? ['The lance was knocked out of the fight.'] : [])];
@@ -143,7 +143,6 @@ export function resolveContract(c: Company, k: Contract, neg: Negotiation, rt: M
   // The top damage dealer is highlighted in the report (display only)
   const topDmg = Math.max(0, ...rt.playerUnits.map((u) => u.dmgDealt));
   const topUnit = topDmg > 0 ? rt.playerUnits.find((u) => u.dmgDealt === topDmg) : undefined;
-  res.combat = [];
   for (const u of rt.playerUnits) {
     const p = u.pilot!;
     p.missions++;
@@ -151,7 +150,7 @@ export function resolveContract(c: Company, k: Contract, neg: Negotiation, rt: M
     p.dmgDealt = (p.dmgDealt ?? 0) + u.dmgDealt;
     p.shotsFired = (p.shotsFired ?? 0) + u.shotsFired;
     p.shotsHit = (p.shotsHit ?? 0) + u.shotsHit;
-    res.combat.push({ dealt: u.dmgDealt, taken: u.dmgTaken, hits: u.shotsHit, fired: u.shotsFired, kills: [...u.killNames], top: u === topUnit });
+    res.combat.push({ dealt: u.dmgDealt, taken: u.dmgTaken, shotsHit: u.shotsHit, shotsFired: u.shotsFired, kills: [...u.killNames], top: u === topUnit });
     const gained = Math.round((350 + d * 140 + u.kills * 120) * (win ? 1 : 0.5) * (inspired ? 1.15 : 1));
     p.xp += gained; p.xpTotal += gained;
     res.xp.push([p, gained]);

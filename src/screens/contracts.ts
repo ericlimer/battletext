@@ -16,7 +16,7 @@ import { BIOME_INFO, MAP_STYLE_INFO } from '../combat/terrain';
 import { faction, repLevel } from '../data/factions';
 import { cb, cbk, wrap } from '../engine/util';
 import { Frame, frameName, frameTons, weaponSummary, frameStats, repairEstimate } from '../game/frame';
-import { Pilot, isAvailable, health, skillTotal, roleOf } from '../game/pilot';
+import { Pilot, isAvailable, health, skillTotal, roleOf, accuracy } from '../game/pilot';
 import { launchContract, resolveContract, MissionResult, SalvageEntry } from '../game/aftermath';
 import { SalvageScreen } from './salvage';
 import { CombatScreen } from './combat';
@@ -421,8 +421,7 @@ export class AftermathScreen implements Screen {
     const right: [string, string][] = [];
     for (const l of [...r.casualties, ...r.mechsLost]) for (const w of wrap(l, COLS - 82)) right.push([w, C.orange]);
     // Per-pilot combat rows: damage, accuracy, and kills when there were any
-    const fights = r.combat?.length === r.xp.length ? r.combat : undefined;
-    const pilotRows = r.xp.reduce((n, _, i) => n + (fights ? (fights[i].kills.length ? 3 : 2) : 1), 0);
+    const pilotRows = r.combat.reduce((n, f) => n + (f.kills.length ? 3 : 2), 0);
     const topH = Math.max(12, left.length + 4, pilotRows + right.length + 5);
     ui.panel(2, 4, 70, topH, 'PAYMENT & STANDING');
     let y = 6;
@@ -431,15 +430,14 @@ export class AftermathScreen implements Screen {
     y = 6;
     const pw = COLS - 80;
     r.xp.forEach(([p, xp], i) => {
-      const f = fights?.[i];
+      const f = r.combat[i];
       d.text(76, y, p.sigil, p.dead ? C.faint : p.color);
       d.text(78, y, p.callsign.padEnd(12).slice(0, 12), p.dead ? C.red : C.bright);
       d.ctext(91, y, p.dead ? '{#e8503a}KILLED IN ACTION{/}' : `+${xp} XP  ${healthPips(p)}`, C.text);
-      if (f?.top) d.text(COLS - 4 - 12, y, '★ TOP DAMAGE', C.yellow);
+      if (f.top) d.text(COLS - 4 - 12, y, '★ TOP DAMAGE', C.yellow);
       y++;
-      if (!f) return;
-      const acc = f.fired ? `{#6d7f8a}(${Math.round((f.hits / f.fired) * 100)}%){/}` : '';
-      d.ctext(78, y++, `Dealt {#f2f6f8}${f.dealt}{/} · Taken {#f2f6f8}${f.taken}{/} · Hit {#f2f6f8}${f.hits}/${f.fired}{/} ${acc}`, C.dim, undefined, pw);
+      const acc = accuracy(f);
+      d.ctext(78, y++, `Dealt {#f2f6f8}${f.dealt}{/} · Taken {#f2f6f8}${f.taken}{/} · Hit {#f2f6f8}${f.shotsHit}/${f.shotsFired}{/} ${acc === null ? '' : `{#6d7f8a}(${acc}%){/}`}`, C.dim, undefined, pw);
       if (f.kills.length) d.ctext(78, y++, `Kills {#6ad46a}${killList(f.kills)}{/}`, C.dim, undefined, pw);
     });
     y++;

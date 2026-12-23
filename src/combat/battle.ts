@@ -1050,7 +1050,7 @@ export class Battle {
     t.alive = false;
     t.destroyHow = how;
     if (by) t.killedBy = by.team === t.team ? `friendly fire from ${by.pilot?.callsign ?? this.fullName(by)}` : `${by.mapTag ? by.mapTag + ' ' : ''}${this.fullName(by)}`;
-    if (by) by.killNames.push((t.frame.kind === 'mech' ? chassis(t.frame.defId).name : vehicle(t.frame.defId).name) + (SIDE(by.team) === SIDE(t.team) ? ' (friendly)' : ''));
+    if (by) by.killNames.push(this.chassisName(t) + (SIDE(by.team) === SIDE(t.team) ? ' (friendly)' : ''));
     if (by) { by.kills++; this.resolve[SIDE(by.team)] = Math.min(this.resolveMax[SIDE(by.team)], this.resolve[SIDE(by.team)] + 20); }
     this.emit({ k: 'boom', x: t.x, y: t.y, size: how === 'eject' || how === 'pilot' ? 1 : 3 });
     this.emit({ k: 'destroyed', u: t.id, how });
