@@ -77,6 +77,10 @@ export interface Pilot {
   origin: string;
   kills: number;
   missions: number;
+  /** Lifetime damage dealt and weapon shots fired / landed (older saves start at 0). */
+  dmgDealt?: number;
+  shotsFired?: number;
+  shotsHit?: number;
   diedDay?: number;
   memorial?: boolean;
   sigil: string;
@@ -90,6 +94,11 @@ export interface Pilot {
   joined?: number;
   /** How the pilot died, recorded at death (older saves only have diedDay). */
   fell?: { day: number; where: string; mech: string; mission: string; by?: string };
+}
+
+/** Lifetime weapon accuracy as a whole percentage, or null before the first recorded shot. */
+export function accuracy(p: Pick<Pilot, 'shotsFired' | 'shotsHit'>): number | null {
+  return p.shotsFired ? Math.round(((p.shotsHit ?? 0) / p.shotsFired) * 100) : null;
 }
 
 export interface QuirkDef { id: string; name: string; desc: string; good: boolean; }

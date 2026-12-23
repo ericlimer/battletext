@@ -12,6 +12,9 @@ import { cb } from '../engine/util';
 
 export interface SalvageEntry { kind: 'part' | 'item'; id: string; label: string; value: number; }
 
+/** One MechWarrior's fight, for the after-action report. */
+export interface PilotCombat { dealt: number; taken: number; hits: number; fired: number; kills: string[]; top: boolean }
+
 export interface MissionResult {
   contract: Contract;
   neg: Negotiation;
@@ -21,6 +24,8 @@ export interface MissionResult {
   repChanges: [string, number][];
   mrbGain: number;
   xp: [Pilot, number][];
+  /** Combat breakdown per MechWarrior, in the same order as `xp` (missing in results from older saves). */
+  combat?: PilotCombat[];
   casualties: string[];
   mechsLost: string[];
   /** 'Mechs written off this mission, with why the wreck was not recovered. */
@@ -135,10 +140,18 @@ export function resolveContract(c: Company, k: Contract, neg: Negotiation, rt: M
   const kills = rt.playerUnits.reduce((a, u) => a + u.kills, 0);
   c.stats.kills += kills;
   const inspired = morale(c) >= 40;
+  // The top damage dealer is highlighted in the report (display only)
+  const topDmg = Math.max(0, ...rt.playerUnits.map((u) => u.dmgDealt));
+  const topUnit = topDmg > 0 ? rt.playerUnits.find((u) => u.dmgDealt === topDmg) : undefined;
+  res.combat = [];
   for (const u of rt.playerUnits) {
     const p = u.pilot!;
     p.missions++;
     p.kills += u.kills;
+    p.dmgDealt = (p.dmgDealt ?? 0) + u.dmgDealt;
+    p.shotsFired = (p.shotsFired ?? 0) + u.shotsFired;
+    p.shotsHit = (p.shotsHit ?? 0) + u.shotsHit;
+    res.combat.push({ dealt: u.dmgDealt, taken: u.dmgTaken, hits: u.shotsHit, fired: u.shotsFired, kills: [...u.killNames], top: u === topUnit });
     const gained = Math.round((350 + d * 140 + u.kills * 120) * (win ? 1 : 0.5) * (inspired ? 1.15 : 1));
     p.xp += gained; p.xpTotal += gained;
     res.xp.push([p, gained]);

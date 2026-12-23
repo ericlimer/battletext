@@ -110,7 +110,7 @@ for (let o = 0; o < 8; o++) {
   const types: MissionType[] = ['battle', 'assassinate', 'destroybase', 'defendbase', 'ambush', 'escort', 'capture'];
   const print = (rt: MissionRuntime) => JSON.stringify({ r: rt.battle.round, p: rt.battle.phase, res: rt.battle.result, rng: rt.battle.rng.state, log: rt.battle.log.length, last: rt.battle.log.slice(-3).map((l) => l.text),
     o: rt.objectives.map((o) => `${o.id}:${o.status}:${o.progress ?? ''}`), s: rt.battle.map.structures.map((x) => x.hp),
-    u: rt.battle.units.map((u) => [u.x, u.y, u.facing, u.heat, u.stab, u.alive, u.fled, u.deployed, u.frame.armor, u.frame.struct, u.frame.items.map((c: any) => `${c.dead ? 1 : 0}${c.ammo ?? ''}`).join(','), u.pilot?.injuries]) });
+    u: rt.battle.units.map((u) => [u.x, u.y, u.facing, u.heat, u.stab, u.alive, u.fled, u.deployed, u.frame.armor, u.frame.struct, u.frame.items.map((c: any) => `${c.dead ? 1 : 0}${c.ammo ?? ''}`).join(','), u.pilot?.injuries, u.dmgDealt, u.shotsFired, u.shotsHit, u.killNames]) });
   const step = (rt: MissionRuntime, until: number) => { const b = rt.battle; let g = 0; while (!b.result && g++ < 4000 && b.round < until) { const n = b.advance(); if (n.who === 'none' || b.round >= until) break; aiTakeTurn(b, n.who === 'ai' ? n.unit! : b.pending(0).find((x) => x.team === 0)!); } };
   for (const [i, type] of types.entries()) {
     const spec = { type, difficulty: 7, biome: 'highlands' as const, seed: 300 + i, night: i % 3 === 0, employer: 'davion', target: 'liao', basePay: 400000, morale: 30 };
@@ -127,6 +127,17 @@ for (let o = 0; o < 8; o++) {
     step(back, 9);
     const a = print(rt), z = print(back);
     check(a === z, `snapshot ${type}: restored battle plays out the same as the uninterrupted one (r${rt.battle.round}${rt.battle.result ? ' ' + rt.battle.result : ''}, ${(snap as string).length >> 10}KB)`);
+    // After-action counters: every kill is named, hits never exceed shots, and somebody fired
+    const us = back.battle.units;
+    check(us.every((u) => u.killNames.length === u.kills && u.shotsHit <= u.shotsFired) && us.some((u) => u.shotsFired > 0), `snapshot ${type}: after-action counters add up (${back.playerUnits.map((u) => `${u.shotsHit}/${u.shotsFired}`).join(' ')})`);
+    if (i === 0) {
+      // A snapshot from before the counters existed restores with them at zero
+      const old = JSON.parse(snap) as BattleSnapshot, d = JSON.parse(old.data);
+      for (const u of d.units) { delete u.shotsFired; delete u.shotsHit; delete u.killNames; }
+      old.data = JSON.stringify(d);
+      const ob = restoreSnapshot(old, lance());
+      check(!!ob && ob.battle.units.every((u) => u.shotsFired === 0 && u.shotsHit === 0 && Array.isArray(u.killNames)), 'snapshot: older snapshot restores with zeroed after-action counters');
+    }
     if (a !== z) { const A = JSON.parse(a), Z = JSON.parse(z); for (const k of Object.keys(A)) if (JSON.stringify(A[k]) !== JSON.stringify(Z[k])) console.log('   differs:', k, JSON.stringify(A[k]).slice(0, 200), '\n           vs', JSON.stringify(Z[k]).slice(0, 200)); }
   }
 }

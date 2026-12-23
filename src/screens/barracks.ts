@@ -5,8 +5,8 @@ import { C } from '../engine/color';
 import type { ArgoScreen } from './argo';
 import { company, saveGame } from '../game/save';
 import { pilotCap, pilotStatus, addLog, sys, dateStr } from '../game/company';
-import { Pilot, Skill, AbilityDef, ensureIcons, ROLES, roleOf, isRoleSkill, nextUnlock, SKILLS, SKILL_NAMES, SKILL_DESC, xpCost, trainSkill, salary, health, ability, ABILITIES, pilotRank, skillTotal, quirk } from '../game/pilot';
-import { cb, cbk, wrap } from '../engine/util';
+import { Pilot, Skill, AbilityDef, accuracy, ensureIcons, ROLES, roleOf, isRoleSkill, nextUnlock, SKILLS, SKILL_NAMES, SKILL_DESC, xpCost, trainSkill, salary, health, ability, ABILITIES, pilotRank, skillTotal, quirk } from '../game/pilot';
+import { cb, cbk, wrap, stripMarkup } from '../engine/util';
 import { skillLine, healthPips, roleTag, ROLE_COLOR } from './widgets';
 
 let trainConfirm = '';
@@ -86,8 +86,13 @@ export function drawBarracksTab(ui: UI, argo: ArgoScreen, x: number, y: number, 
   yy++;
   d.ctext(dx + 3, yy, `Health ${healthPips(p)}  {#6d7f8a}(${health(p) - p.injuries}/${health(p)}){/}`, C.dim);
   d.ctext(dx + 40, yy, `Salary {#f0c850}${p.commander ? '—' : cb(salary(p))}{/}/mo`, C.dim);
-  d.ctext(dx + 72, yy, `Missions {#f2f6f8}${p.missions}{/} · Kills {#f2f6f8}${p.kills}{/}`, C.dim);
+  // Service stats, right-aligned: missions and kills, then lifetime damage and accuracy below
+  const acc = accuracy(p);
+  const svc = [`Missions {#f2f6f8}${p.missions}{/} · Kills {#f2f6f8}${p.kills}{/}`, `Damage {#f2f6f8}${p.dmgDealt ?? 0}{/} · Accuracy {#f2f6f8}${acc === null ? '—' : acc + '%'}{/}`];
+  const svcX = dx + dw - 3 - Math.max(...svc.map((t) => stripMarkup(t).length));
+  d.ctext(svcX, yy, svc[0], C.dim);
   yy += 2;
+  d.ctext(svcX, yy, svc[1], C.dim);
   d.ctext(dx + 3, yy++, `Experience: {#f0a830}${p.xp}{/} unspent  {#6d7f8a}(${p.xpTotal} total){/}`, C.dim);
   // Role: the player's plan for this MechWarrior; its two skills are highlighted everywhere
   if (st.mode === 'roster' && !p.dead) {
@@ -258,6 +263,9 @@ function drawMemorial(ui: UI, st: { sel: number; list: { scroll: number } }, x: 
   const stats: [string, string][] = [['Missions', String(p.missions)], ['Kills', String(p.kills)], ...(served !== null ? [['Days served', String(served)] as [string, string]] : []), ['Experience', String(p.xpTotal)]];
   let sx = dx + 3;
   for (const [k, v] of stats) { d.ctext(sx, yy, `${k} {${MEM.name}}${v}{/}`, MEM.faint); sx += k.length + v.length + 5; }
+  yy++;
+  const acc = accuracy(p);
+  d.ctext(dx + 3, yy, `Damage dealt {${MEM.name}}${p.dmgDealt ?? 0}{/}     Accuracy {${MEM.name}}${acc === null ? '—' : acc + '%'}{/}`, MEM.faint);
   yy += 2;
   d.ctext(dx + 3, yy++, `${SKILLS.map((k) => `{${MEM.faint}}${SKILL_NAMES[k]}{/} {${MEM.text}}${p[k]}{/}`).join('   ')}`, MEM.text);
   if (p.abilities.length) d.ctext(dx + 3, yy++, `{${MEM.faint}}Abilities{/} ${p.abilities.map((a) => ability(a).name).join(', ')}`, MEM.text, undefined, dw - 6);
