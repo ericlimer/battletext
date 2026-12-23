@@ -72,7 +72,7 @@ const PAGES: [string, string[]][] = [
     '',
     '{#f0a830}Barracks.{/} Spend MechWarrior experience to raise Gunnery, Piloting, Guts and Tactics. Abilities unlock at 5 and 8. Hire new pilots at starports.',
     '',
-    '{#f0a830}Mech Lab.{/} Weapons must match hardpoints (Ballistic, Energy, Missile, Support). Watch tonnage, slots and heat. Armor costs weight: 80 points per ton.',
+    '{#f0a830}Mech Lab.{/} Weapons must match hardpoints (Ballistic, Energy, Missile, Support). Watch tonnage, slots and heat. Armor costs weight: 80 points per ton. Restore stock, Strip all and Copy from… change the whole loadout at once; missing parts can be bought from the local market with the refit.',
     '',
     '{#f0a830}The Argo.{/} Upgrade your dropship with more \'Mech bays, MechTech crews, medical facilities, training pods and crew comforts.',
   ]],

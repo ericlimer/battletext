@@ -6,10 +6,10 @@ import { C, lerp } from '../engine/color';
 import { COLS, ROWS } from '../engine/display';
 import type { ArgoScreen } from './argo';
 import { company, saveGame } from '../game/save';
-import { Frame, cloneFrame, canMount, validate, frameStats, maxArmorPer, slotsUsedIn, frameName } from '../game/frame';
+import { Frame, cloneFrame, canMount, validate, frameStats, maxArmorPer, slotsUsedIn, frameName, applyLoadout, stripLoadout, LoadoutEntry, weaponSummary } from '../game/frame';
 import { item, Loc, MECH_LOCS, SLOTS, HARD_COLORS, HardType, LOC_NAMES, ARMOR_PER_TON, ARMOR_COST_PER_PT, jumpJetFor } from '../data/items';
 import { chassis, CLASS_NAMES } from '../data/mechs';
-import { cb, pad, wrap } from '../engine/util';
+import { cb, cbk, pad, wrap } from '../engine/util';
 import { weaponTip, statsSummary, simpleBar, hardpointStr } from './widgets';
 import { addLog, techHours, has } from '../game/company';
 
@@ -26,6 +26,14 @@ export class MechLabScreen implements Screen {
   filter: Filter = 'all';
   listState = { scroll: 0 };
   msg = '';
+  /** The last Restore stock / Copy from… target, so buying missing parts can re-apply it. */
+  target: { label: string; items: LoadoutEntry[]; armor: Record<string, number> } | null = null;
+  missing: string[] = [];
+  unfit: string[] = [];
+  /** Parts bought off the local market into the working inventory; paid for on confirm. */
+  bought: { id: string; price: number }[] = [];
+  picking = false;
+  pickState = { scroll: 0 };
   constructor(public orig: Frame, public argo: ArgoScreen) {
     this.work = cloneFrame(orig);
     this.inv = { ...company!.inventory };
@@ -44,7 +52,8 @@ export class MechLabScreen implements Screen {
     ui.header(0, 0, COLS, `MECH LAB · ${ch.name.toUpperCase()} ${ch.id} · ${CLASS_NAMES[ch.cls].toUpperCase()} ${ch.tons}t`, C.bg, C.accent);
     d.fill(COLS - 30, 0, 30, 1, ' ', C.text, '#1a1206');
     d.ctext(COLS - 28, 0, `hardpoints ${hardpointStr(f)}`, C.dim, '#1a1206');
-    if (ui.inp.rclicked || ui.key('Escape')) {
+    if (this.picking) ui.enabled = false;
+    if (!this.picking && (ui.inp.rclicked || ui.key('Escape'))) {
       ui.inp.rclicked = false;
       if (this.held) this.held = null; else { app.pop(); return; }
     }
@@ -59,6 +68,63 @@ export class MechLabScreen implements Screen {
       d.text(Math.min(COLS - t.length, ui.inp.cx + 2), Math.min(ROWS - 1, ui.inp.cy + 1), t, C.bg, C.accent);
     }
     if (this.msg) d.text(37, 33, this.msg, C.warn, undefined, 78);
+    if (this.picking) { ui.enabled = true; this.drawPicker(ui); }
+  }
+
+  /** Other owned 'Mechs of the same chassis, this exact variant first. */
+  copySources(): Frame[] {
+    const c = company!, o = this.orig, name = chassis(o.defId).name;
+    return [...c.mechs, ...c.storage]
+      .filter((m) => m.uid !== o.uid && m.kind === 'mech' && chassis(m.defId).name === name)
+      .sort((a, b) => Number(a.defId !== o.defId) - Number(b.defId !== o.defId));
+  }
+
+  applyTarget(t: { label: string; items: LoadoutEntry[]; armor: Record<string, number> }): void {
+    this.held = null;
+    this.target = t;
+    const r = applyLoadout(this.work, t.items, this.inv, t.armor);
+    this.missing = r.missing; this.unfit = r.unfit;
+    this.msg = '';
+  }
+
+  /** Missing parts the local market has in stock (after what's already been bought here). */
+  buyable(): { id: string; price: number }[] {
+    const c = company!;
+    if (c.travel) return [];
+    const stock = c.stores[c.location] ?? [];
+    const out: { id: string; price: number }[] = [];
+    for (const id of this.missing) {
+      const si = stock.find((x) => x.kind === 'item' && x.id === id);
+      if (!si) continue;
+      const taken = this.bought.filter((b) => b.id === id).length + out.filter((b) => b.id === id).length;
+      if (si.qty - taken > 0) out.push({ id, price: si.price });
+    }
+    return out;
+  }
+
+  drawPicker(ui: UI): void {
+    const d = ui.d, o = this.orig;
+    const srcs = this.copySources();
+    const w = 70, h = Math.min(20, srcs.length + 6), x = 36 + ((80 - w) >> 1), y = 8;
+    ui.dimAll(0.4);
+    ui.panel(x, y, w, h, `COPY LOADOUT TO ${frameName(o).toUpperCase()}`, { style: 'double', fg: C.borderHi, bg: '#0a1016' });
+    d.text(x + 2, y + 1, 'Uses parts from storage; whatever is missing is listed.', C.faint, '#0a1016');
+    const sel = ui.list(x + 2, y + 2, w - 4, h - 5, srcs, this.pickState, (m, _i, lx, ly, lw, hov) => {
+      const bg = hov ? '#16222c' : '#0a1016';
+      d.fill(lx, ly, lw, 1, ' ', C.text, bg);
+      const where = company!.mechs.includes(m) ? 'bay' : 'storage';
+      d.text(lx + 1, ly, `${m.nickname ? `"${m.nickname}" ` : ''}${frameName(m)}`, m.defId === o.defId ? C.bright : C.text, bg, 26);
+      d.text(lx + 28, ly, weaponSummary(m) || 'unarmed', C.dim, bg, lw - 38);
+      d.text(lx + lw - 8, ly, where, C.faint, bg);
+      if (hov) ui.setTip([frameName(m), weaponSummary(m) || 'No weapons', m.defId === o.defId ? 'Same variant: the loadout fits as-is.' : `{#e8c060}Different variant (${m.defId}):{/} parts that don't fit this 'Mech's hardpoints stay in storage.`]);
+    });
+    if (sel >= 0) {
+      const m = srcs[sel];
+      this.picking = false;
+      this.applyTarget({ label: `Copy of ${frameName(m)}`, items: m.items.map((it) => ({ id: it.id, loc: it.loc })), armor: { ...m.maxArmor } });
+      return;
+    }
+    if (ui.button(x + w - 20, y + h - 2, 'Cancel', { key: 'Escape', w: 18, center: true }) || ui.inp.rclicked) { ui.inp.rclicked = false; this.picking = false; }
   }
 
   /** Weapon table, alpha strike, ammo endurance and a damage-by-range profile. */
@@ -250,7 +316,7 @@ export class MechLabScreen implements Screen {
     }
   }
 
-  changes(): { added: string[]; removed: string[]; armorDelta: number; hours: number; cost: number } {
+  changes(): { added: string[]; removed: string[]; armorDelta: number; hours: number; cost: number; parts: number } {
     const o = this.orig, f = this.work;
     const count = (fr: Frame) => { const m = new Map<string, number>(); for (const it of fr.items) { const k = `${it.id}@${it.loc}`; m.set(k, (m.get(k) ?? 0) + 1); } return m; };
     const a = count(o), b = count(f);
@@ -261,9 +327,10 @@ export class MechLabScreen implements Screen {
     for (const k in f.maxArmor) { const dlt = f.maxArmor[k] - (o.maxArmor[k] ?? 0); armorDelta += Math.abs(dlt); if (dlt > 0) armorAdd += dlt; }
     let hours = armorDelta / 20;
     for (const id of [...added, ...removed]) hours += 2 + item(id).tons * 0.6;
-    const cost = (added.length + removed.length) * 1500 + armorAdd * ARMOR_COST_PER_PT;
+    const parts = this.bought.reduce((a, b) => a + b.price, 0);
+    const cost = (added.length + removed.length) * 1500 + armorAdd * ARMOR_COST_PER_PT + parts;
     if (has(company!, 'armory')) hours *= 0.6;
-    return { added, removed, armorDelta, hours: Math.ceil(hours), cost };
+    return { added, removed, armorDelta, hours: Math.ceil(hours), cost, parts };
   }
 
   drawStats(ui: UI): void {
@@ -294,7 +361,34 @@ export class MechLabScreen implements Screen {
       }
     }
     if (ui.button(x + 14, yy + 1, 'Strip armor', { style: 'plain' })) for (const k in f.maxArmor) f.maxArmor[k] = 0;
-    yy += 3;
+    const cho = chassis(f.defId);
+    if (ui.button(x + 2, yy + 2, 'Restore stock', { style: 'plain', tip: [`Refit to the factory ${cho.name} ${cho.id} loadout and armor, using parts from storage.`, '{#6d7f8a}Nothing changes until you confirm the refit.{/}'] }))
+      this.applyTarget({ label: 'Stock', items: cho.stockItems.map((it) => ({ id: it.id, loc: it.loc })), armor: { ...cho.stockArmor } });
+    if (ui.button(x + 18, yy + 2, 'Strip all', { style: 'plain', tip: 'Move every weapon, ammo bin, heat sink, jump jet and other component to storage. Armor stays.' })) {
+      stripLoadout(f, this.inv); this.held = null; this.target = null; this.missing = []; this.unfit = []; this.msg = '';
+    }
+    const srcN = this.copySources().length;
+    if (ui.button(x + 2, yy + 3, 'Copy from…', { style: 'plain', disabled: !srcN, tip: srcN ? `Copy the loadout and armor of another ${cho.name} you own (${srcN}).` : `You own no other ${cho.name}.` })) { this.picking = true; this.pickState.scroll = 0; }
+    yy += 5;
+    if (this.target && (this.missing.length || this.unfit.length)) {
+      const tally = (ids: string[]) => { const m = new Map<string, number>(); for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1); return [...m].map(([id, n]) => `${n > 1 ? n + '× ' : ''}${item(id).name}`).join(', '); };
+      const lines = [
+        ...(this.missing.length ? wrap(`${this.target.label}: not in storage: ${tally(this.missing)}`, w - 4) : []),
+        ...(this.unfit.length ? wrap(`Won't fit: ${tally(this.unfit)}`, w - 4) : []),
+      ];
+      lines.slice(0, 4).forEach((l, k) => d.text(x + 2, yy++, k === 3 && lines.length > 4 ? l.slice(0, w - 6) + '…' : l, C.warn));
+      if (lines.length > 4 && ui.hover(x + 2, yy - 4, w - 4, 4)) ui.setTip(lines.join(' '));
+      const buy = this.buyable();
+      if (buy.length) {
+        const total = buy.reduce((a, b) => a + b.price, 0);
+        if (ui.button(x + 2, yy, `Buy ${buy.length} from market ${cbk(total)}`, { style: 'plain', fg: C.cbill, disabled: c.funds < total + this.changes().cost, tip: [`Buy ${tally(buy.map((b) => b.id))} from the local market and install them.`, '{#6d7f8a}Charged with the refit when you confirm it. Revert or Cancel and nothing is bought.{/}'] })) {
+          for (const b of buy) { this.bought.push(b); this.inv[b.id] = (this.inv[b.id] ?? 0) + 1; }
+          this.applyTarget(this.target);
+        }
+        yy++;
+      }
+      yy++;
+    }
     const probs = validate(f);
     for (const p of probs.slice(0, 6)) wrap((p.severity === 'error' ? '✕ ' : '! ') + p.text, w - 4).forEach((l, k) => { if (yy < ROWS - 14) d.text(x + 2 + (k ? 2 : 0), yy++, l, p.severity === 'error' ? C.red : C.warn); });
     if (!probs.length) d.text(x + 2, yy++, '✓ Configuration valid', C.green);
@@ -304,12 +398,12 @@ export class MechLabScreen implements Screen {
     d.hline(x + 1, yy - 1, w - 2, C.border);
     d.text(x + 2, yy, 'REFIT ORDER', C.accent, undefined, 99, true);
     d.ctext(x + 2, yy + 1, `+${ch.added.length} / -${ch.removed.length} components`, C.dim);
-    d.ctext(x + 2, yy + 2, `Cost {#f0c850}${cb(ch.cost)}{/}`, C.dim);
+    d.ctext(x + 2, yy + 2, `Cost {#f0c850}${cb(ch.cost)}{/}${ch.parts ? ` (parts ${cbk(ch.parts)})` : ''}`, C.dim, undefined, w - 4);
     d.ctext(x + 2, yy + 3, `Time {#f2f6f8}${ch.hours}{/} tech-hrs (~${Math.ceil(ch.hours / techHours(c))}d)`, C.dim);
     const errors = probs.some((p) => p.severity === 'error');
-    const nothing = ch.added.length + ch.removed.length === 0 && ch.armorDelta === 0;
+    const nothing = ch.added.length + ch.removed.length === 0 && ch.armorDelta === 0 && !this.bought.length;
     if (ui.button(x + 2, ROWS - 6, 'CONFIRM REFIT', { key: 'Enter', style: 'block', w: w - 4, center: true, disabled: errors || nothing || c.funds < ch.cost, tip: errors ? 'Fix the errors first.' : nothing ? 'No changes.' : c.funds < ch.cost ? 'Not enough funds.' : 'Apply changes as a work order.' })) this.confirm();
-    if (ui.button(x + 2, ROWS - 4, 'Revert', { w: 12, center: true })) { this.work = cloneFrame(this.orig); this.inv = { ...c.inventory }; this.held = null; }
+    if (ui.button(x + 2, ROWS - 4, 'Revert', { w: 12, center: true })) { this.work = cloneFrame(this.orig); this.inv = { ...c.inventory }; this.held = null; this.target = null; this.missing = []; this.unfit = []; this.bought = []; this.msg = ''; }
     if (ui.button(x + 16, ROWS - 4, 'Cancel', { w: 12, center: true })) app.pop();
     void pad; void frameName;
   }
@@ -326,6 +420,10 @@ export class MechLabScreen implements Screen {
       o.armor[k] = inc ? Math.min(f.maxArmor[k], (o.armor[k] ?? 0) + (f.maxArmor[k] - prev)) : Math.min(o.armor[k] ?? 0, f.maxArmor[k]);
     }
     c.inventory = { ...this.inv };
+    // Market parts bought for this refit leave the local store's shelves
+    const stock = c.stores[c.location] ?? [];
+    for (const b of this.bought) { const si = stock.find((x) => x.kind === 'item' && x.id === b.id); if (si) si.qty = Math.max(0, si.qty - 1); }
+    if (this.bought.length) addLog(c, `Bought ${this.bought.length} part${this.bought.length > 1 ? 's' : ''} for the ${chassis(o.defId).name} refit: ${cb(ch.parts)}.`, '#f0c850');
     c.funds -= ch.cost;
     c.stats.spent += ch.cost;
     if (ch.hours > 0) c.work.push({ id: 'w' + Math.random().toString(36).slice(2), mechUid: o.uid, kind: 'refit', hours: ch.hours, total: ch.hours, desc: `Refit ${chassis(o.defId).name} ${o.defId}` });
