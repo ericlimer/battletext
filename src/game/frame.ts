@@ -341,8 +341,9 @@ export function applyLoadout(f: Frame, target: LoadoutEntry[], inv: Record<strin
   f.items = f.items.filter((_it, i) => keep.has(i));
   const missing: string[] = [], unfit: string[] = [];
   for (const t of need) {
-    if ((inv[t.id] ?? 0) <= 0) { missing.push(t.id); continue; }
+    // Fit first, so a part that can never mount here isn't offered for sale as "missing"
     if (f.kind !== 'mech' || canMount(f, t.id, t.loc as Loc)) { unfit.push(t.id); continue; }
+    if ((inv[t.id] ?? 0) <= 0) { missing.push(t.id); continue; }
     const c: Component = { id: t.id, loc: t.loc };
     if (item(t.id).kind === 'ammo') c.ammo = item(t.id).ammoShots;
     f.items.push(c);

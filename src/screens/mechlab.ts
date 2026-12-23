@@ -79,6 +79,9 @@ export class MechLabScreen implements Screen {
       .sort((a, b) => Number(a.defId !== o.defId) - Number(b.defId !== o.defId));
   }
 
+  /** A hand edit makes the Restore/Copy missing list stale, and re-applying it would undo the edit. */
+  handEdited(): void { this.target = null; this.missing = []; this.unfit = []; }
+
   applyTarget(t: { label: string; items: LoadoutEntry[]; armor: Record<string, number> }): void {
     this.held = null;
     this.target = t;
@@ -298,7 +301,7 @@ export class MechLabScreen implements Screen {
         if (hov && ui.click(x + 1, ry, BOX_W - 2, 1)) {
           f.items.splice(i, 1);
           if (!it.dead) this.inv[it.id] = (this.inv[it.id] ?? 0) + 1;
-          this.msg = '';
+          this.msg = ''; this.handEdited();
           return;
         }
         row++;
@@ -312,7 +315,7 @@ export class MechLabScreen implements Screen {
       this.inv[this.held]--;
       if (item(this.held).kind === 'ammo') f.items[f.items.length - 1].ammo = item(this.held).ammoShots;
       if (this.inv[this.held] <= 0) this.held = null;
-      this.msg = '';
+      this.msg = ''; this.handEdited();
     }
   }
 

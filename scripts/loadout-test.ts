@@ -55,6 +55,11 @@ ok(r.unfit.includes('LRM5'), 'LRM5 does not fit the LCT-1V arms');
 ok(b.items.every((it) => it.id !== 'LRM5'), 'no LRM5 mounted on the 1V');
 ok((inv4['MG'] ?? 0) === 2, "the 1V's machine guns went to storage");
 
+// With empty storage, parts that can't fit are 'unfit', never 'missing' (so never offered for sale)
+const a2 = newMechFrame('LCT-1M'), b2 = newMechFrame('LCT-1V');
+r = applyLoadout(b2, a2.items, {}, a2.maxArmor);
+ok(r.unfit.includes('LRM5') && !r.missing.includes('LRM5'), 'unmountable LRM5 not listed as missing');
+
 // Over-maximum armor is clamped
 const big = newMechFrame('JR7-D');
 const huge: Record<string, number> = {}; for (const k in big.maxArmor) huge[k] = 999;
