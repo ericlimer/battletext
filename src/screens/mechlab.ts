@@ -27,7 +27,7 @@ export class MechLabScreen implements Screen {
   listState = { scroll: 0 };
   msg = '';
   /** The last Restore stock / Copy from… target, so buying missing parts can re-apply it. */
-  target: { label: string; items: LoadoutEntry[]; armor: Record<string, number> } | null = null;
+  target: { label: string; items: LoadoutEntry[]; armor?: Record<string, number> } | null = null;
   missing: string[] = [];
   unfit: string[] = [];
   /** Parts bought off the local market into the working inventory; paid for on confirm. */
@@ -82,7 +82,7 @@ export class MechLabScreen implements Screen {
   /** A hand edit makes the Restore/Copy missing list stale, and re-applying it would undo the edit. */
   handEdited(): void { this.target = null; this.missing = []; this.unfit = []; }
 
-  applyTarget(t: { label: string; items: LoadoutEntry[]; armor: Record<string, number> }): void {
+  applyTarget(t: { label: string; items: LoadoutEntry[]; armor?: Record<string, number> }): void {
     this.held = null;
     this.target = t;
     const r = applyLoadout(this.work, t.items, this.inv, t.armor);
@@ -96,7 +96,10 @@ export class MechLabScreen implements Screen {
     if (c.travel) return [];
     const stock = c.stores[c.location] ?? [];
     const out: { id: string; price: number }[] = [];
+    // Ammo only for weapons that are mounted or about to be
+    const fed = new Set([...this.work.items.map((it) => it.id), ...this.missing].map((id) => item(id).ammo).filter(Boolean));
     for (const id of this.missing) {
+      if (item(id).kind === 'ammo' && !fed.has(id)) continue;
       const si = stock.find((x) => x.kind === 'item' && x.id === id);
       if (!si) continue;
       const taken = this.bought.filter((b) => b.id === id).length + out.filter((b) => b.id === id).length;
@@ -386,7 +389,8 @@ export class MechLabScreen implements Screen {
         const total = buy.reduce((a, b) => a + b.price, 0);
         if (ui.button(x + 2, yy, `Buy ${buy.length} from market ${cbk(total)}`, { style: 'plain', fg: C.cbill, disabled: c.funds < total + this.changes().cost, tip: [`Buy ${tally(buy.map((b) => b.id))} from the local market and install them.`, '{#6d7f8a}Charged with the refit when you confirm it. Revert or Cancel and nothing is bought.{/}'] })) {
           for (const b of buy) { this.bought.push(b); this.inv[b.id] = (this.inv[b.id] ?? 0) + 1; }
-          this.applyTarget(this.target);
+          // Parts only: armor was set by the first apply and may have been adjusted since
+          this.applyTarget({ ...this.target, armor: undefined });
         }
         yy++;
       }

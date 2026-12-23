@@ -340,15 +340,19 @@ export function applyLoadout(f: Frame, target: LoadoutEntry[], inv: Record<strin
   f.items.forEach((it, i) => { if (!keep.has(i) && !it.dead) inv[it.id] = (inv[it.id] ?? 0) + 1; });
   f.items = f.items.filter((_it, i) => keep.has(i));
   const missing: string[] = [], unfit: string[] = [];
+  // Missing parts hold their place while later parts are checked, so two parts competing for
+  // one hardpoint aren't both reported (and offered for sale) as missing
+  const placeholders = new Set<Component>();
   for (const t of need) {
     // Fit first, so a part that can never mount here isn't offered for sale as "missing"
     if (f.kind !== 'mech' || canMount(f, t.id, t.loc as Loc)) { unfit.push(t.id); continue; }
-    if ((inv[t.id] ?? 0) <= 0) { missing.push(t.id); continue; }
     const c: Component = { id: t.id, loc: t.loc };
-    if (item(t.id).kind === 'ammo') c.ammo = item(t.id).ammoShots;
     f.items.push(c);
+    if ((inv[t.id] ?? 0) <= 0) { missing.push(t.id); placeholders.add(c); continue; }
+    if (item(t.id).kind === 'ammo') c.ammo = item(t.id).ammoShots;
     inv[t.id]--;
   }
+  if (placeholders.size) f.items = f.items.filter((c) => !placeholders.has(c));
   if (armor && f.kind === 'mech') {
     const mx = maxArmorPer(f);
     for (const k of ARMOR_KEYS) f.maxArmor[k] = Math.max(0, armor[k] ?? 0);

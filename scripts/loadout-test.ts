@@ -60,6 +60,13 @@ const a2 = newMechFrame('LCT-1M'), b2 = newMechFrame('LCT-1V');
 r = applyLoadout(b2, a2.items, {}, a2.maxArmor);
 ok(r.unfit.includes('LRM5') && !r.missing.includes('LRM5'), 'unmountable LRM5 not listed as missing');
 
+// Parts competing for one hardpoint: only as many reported missing as can mount
+const k2 = newMechFrame('CPLT-K2'), c1 = newMechFrame('CPLT-C1');
+stripLoadout(k2, {});
+r = applyLoadout(k2, c1.items, {}, c1.maxArmor);
+ok(r.missing.filter((id) => id === 'ML').length === 2 && r.unfit.filter((id) => id === 'ML').length === 2, 'K2 gets 2 ML missing + 2 unfit from a C1 copy');
+ok(k2.items.length === 0, 'no placeholders left in the frame');
+
 // Over-maximum armor is clamped
 const big = newMechFrame('JR7-D');
 const huge: Record<string, number> = {}; for (const k in big.maxArmor) huge[k] = 999;
