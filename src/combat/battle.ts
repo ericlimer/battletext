@@ -50,6 +50,11 @@ export interface Unit {
   dmgDealt: number;
   dmgTaken: number;
   injuriesTaken: number;
+  /** Weapon shots fired and landed (at units and structures), for the after-action report. */
+  shotsFired: number;
+  shotsHit: number;
+  /** What this unit brought down, by name ("Wolverine", "Demolisher Tank"). */
+  killNames: string[];
   tag: '' | 'convoy' | 'target' | 'escort' | 'guard' | 'raider' | 'capper';
   deployRound: number;
   deployed: boolean;
@@ -169,7 +174,7 @@ export class Battle {
       id: this.nextId++, team, frame, pilot, name: pilot ? pilot.callsign : frameShort(frame),
       x, y, facing, heat: 0, stab: 0, pips: 0, guarded: false, entrenched: false, prone: false, shutdown: false, unsteady: false,
       accDebuff: 0, sensorLocked: 0, phase: 0, acted: false, reserved: false, moved: null, movedSteps: 0, attacked: false, cannotMove: false,
-      alive: true, ejected: false, destroyHow: '', cageUsed: false, kills: 0, dmgDealt: 0, dmgTaken: 0, injuriesTaken: 0, tag: '',
+      alive: true, ejected: false, destroyHow: '', cageUsed: false, kills: 0, dmgDealt: 0, dmgTaken: 0, injuriesTaken: 0, shotsFired: 0, shotsHit: 0, killNames: [], tag: '',
       deployRound: 0, deployed: true, fled: false, stats, ai: { lastKnown: new Map(), aggression: 0.5, lance: 0 }, startX: x, startY: y,
       ...opts,
     };
@@ -811,6 +816,7 @@ export class Battle {
     // Shots into the back find thin plating and exposed internals: criticals are half again as likely
     const rearHit = t.frame.kind === 'mech' && attackArc(t, a.x, a.y) === 'rear';
     const hits = res.filter((r) => r.hit);
+    a.shotsFired += res.length; a.shotsHit += hits.length;
     const locs = new Map<string, number>();
     for (const h of hits) locs.set(h.loc, (locs.get(h.loc) ?? 0) + h.dmg);
     const locStr = [...locs.entries()].map(([l, d]) => `${l} ${d}`).join(', ');
@@ -844,7 +850,9 @@ export class Battle {
     }
     this.emit({ k: 'fire', u: a.id, t: -1 - s.id, tx: tile % m.w, ty: (tile / m.w) | 0, w: w.id, shots: res, indirect: hc.indirect, total, struct: true });
     const hits = res.filter((r) => r.hit).length;
+    a.shotsFired += res.length; a.shotsHit += hits;
     if (!this.record(a, s.name, w, hits, res.length, total ? [['', total]] : [])) this.say(`${this.displayName(a)}: ${w.name} → ${s.name} ${hits}/${res.length} hit${total ? ` (${total})` : ''}`, SIDE(a.team) === 0 ? '#9fd8ef' : '#f0a898');
+    a.dmgDealt += total;
     if (total > 0) this.damageStructureObj(s, total, a);
   }
 
@@ -1042,6 +1050,7 @@ export class Battle {
     t.alive = false;
     t.destroyHow = how;
     if (by) t.killedBy = by.team === t.team ? `friendly fire from ${by.pilot?.callsign ?? this.fullName(by)}` : `${by.mapTag ? by.mapTag + ' ' : ''}${this.fullName(by)}`;
+    if (by) by.killNames.push(this.chassisName(t) + (SIDE(by.team) === SIDE(t.team) ? ' (friendly)' : ''));
     if (by) { by.kills++; this.resolve[SIDE(by.team)] = Math.min(this.resolveMax[SIDE(by.team)], this.resolve[SIDE(by.team)] + 20); }
     this.emit({ k: 'boom', x: t.x, y: t.y, size: how === 'eject' || how === 'pilot' ? 1 : 3 });
     this.emit({ k: 'destroyed', u: t.id, how });

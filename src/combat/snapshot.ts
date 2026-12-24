@@ -79,6 +79,8 @@ export function restoreSnapshot(s: BattleSnapshot, player: Combatant[], enemies?
     overwrite(u.frame as any, frame);
     if (u.pilot && pilot) overwrite(u.pilot as any, pilot);
     overwrite(u as any, rest, ['frame', 'pilot', 'stats']);
+    // Snapshots from before the after-action counters existed
+    u.shotsFired ??= 0; u.shotsHit ??= 0; u.killNames ??= [];
     u.stats = { ...frameStats(u.frame), ...stats, weapons: (stats.weapons as number[]).map((j) => u.frame.items[j]).filter(Boolean) };
   });
   rt.objectives.splice(0, rt.objectives.length, ...d.objectives);

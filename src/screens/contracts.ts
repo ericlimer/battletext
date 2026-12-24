@@ -16,7 +16,7 @@ import { BIOME_INFO, MAP_STYLE_INFO } from '../combat/terrain';
 import { faction, repLevel } from '../data/factions';
 import { cb, cbk, wrap } from '../engine/util';
 import { Frame, frameName, frameTons, weaponSummary, frameStats, repairEstimate } from '../game/frame';
-import { Pilot, isAvailable, health, skillTotal, roleOf } from '../game/pilot';
+import { Pilot, isAvailable, health, skillTotal, roleOf, accuracy } from '../game/pilot';
 import { launchContract, resolveContract, MissionResult, SalvageEntry } from '../game/aftermath';
 import { SalvageScreen } from './salvage';
 import { CombatScreen } from './combat';
@@ -420,18 +420,26 @@ export class AftermathScreen implements Screen {
     for (const l of r.lines) for (const w of wrap(l, 66)) left.push([w, C.accent]);
     const right: [string, string][] = [];
     for (const l of [...r.casualties, ...r.mechsLost]) for (const w of wrap(l, COLS - 82)) right.push([w, C.orange]);
-    const topH = Math.max(12, left.length + 4, r.xp.length + right.length + 5);
+    // Per-pilot combat rows: damage, accuracy, and kills when there were any
+    const pilotRows = r.combat.reduce((n, f) => n + (f.kills.length ? 3 : 2), 0);
+    const topH = Math.max(12, left.length + 4, pilotRows + right.length + 5);
     ui.panel(2, 4, 70, topH, 'PAYMENT & STANDING');
     let y = 6;
     for (const [t, col] of left) d.ctext(4, y++, t, col, undefined, 66);
     ui.panel(74, 4, COLS - 76, topH, 'MECHWARRIORS');
     y = 6;
-    for (const [p, xp] of r.xp) {
+    const pw = COLS - 80;
+    r.xp.forEach(([p, xp], i) => {
+      const f = r.combat[i];
       d.text(76, y, p.sigil, p.dead ? C.faint : p.color);
       d.text(78, y, p.callsign.padEnd(12).slice(0, 12), p.dead ? C.red : C.bright);
       d.ctext(91, y, p.dead ? '{#e8503a}KILLED IN ACTION{/}' : `+${xp} XP  ${healthPips(p)}`, C.text);
+      if (f.top) d.text(COLS - 4 - 12, y, '★ TOP DAMAGE', C.yellow);
       y++;
-    }
+      const acc = accuracy(f);
+      d.ctext(78, y++, `Dealt {#f2f6f8}${f.dealt}{/} · Taken {#f2f6f8}${f.taken}{/} · Hit {#f2f6f8}${f.shotsHit}/${f.shotsFired}{/} ${acc === null ? '' : `{#6d7f8a}(${acc}%){/}`}`, C.dim, undefined, pw);
+      if (f.kills.length) d.ctext(78, y++, `Kills {#6ad46a}${killList(f.kills)}{/}`, C.dim, undefined, pw);
+    });
     y++;
     for (const [t, col] of right) d.text(76, y++, t, col);
     // Mech condition
@@ -471,5 +479,11 @@ export class AftermathScreen implements Screen {
     if (c.pendingSalvage) app.replace(new SalvageScreen(this.argo));
     else app.pop();
   }
+}
+/** "Wolverine, Locust ×2" in the order they fell. */
+function killList(names: string[]): string {
+  const n = new Map<string, number>();
+  for (const k of names) n.set(k, (n.get(k) ?? 0) + 1);
+  return [...n].map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(', ');
 }
 export type { Frame, Pilot };
