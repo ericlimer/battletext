@@ -311,3 +311,62 @@ export function weaponSummary(f: Frame): string {
   }
   return [...counts.entries()].map(([k, n]) => (n > 1 ? `${n}x${k}` : k)).join(' ');
 }
+
+// ---- Bulk loadout changes (mech lab) ---------------------------------------------------------
+export interface LoadoutEntry { id: string; loc: string; }
+export interface LoadoutResult {
+  /** Target parts with none left in storage. */
+  missing: string[];
+  /** Target parts in storage that don't fit this frame (a different variant's hardpoints, jump jets). */
+  unfit: string[];
+}
+
+/**
+ * Refit a working frame toward a target loadout, drawing parts from `inv` (mutated).
+ * Parts already in the right place stay put (damaged ones too: repairs fix those); every other
+ * part goes back to storage (destroyed ones are discarded). Armor is set to `armor` when given,
+ * clamped to this frame's maximum per location. Returns the parts it couldn't install.
+ */
+export function applyLoadout(f: Frame, target: LoadoutEntry[], inv: Record<string, number>, armor?: Record<string, number>): LoadoutResult {
+  const need = target.map((t) => ({ ...t }));
+  const keep = new Set<number>();
+  // Live parts claim matching target slots before destroyed ones
+  const order = f.items.map((it, i) => i).sort((a, b) => Number(!!f.items[a].dead) - Number(!!f.items[b].dead));
+  for (const i of order) {
+    const it = f.items[i];
+    const k = need.findIndex((t) => t.id === it.id && t.loc === it.loc);
+    if (k >= 0) { keep.add(i); need.splice(k, 1); }
+  }
+  f.items.forEach((it, i) => { if (!keep.has(i) && !it.dead) inv[it.id] = (inv[it.id] ?? 0) + 1; });
+  f.items = f.items.filter((_it, i) => keep.has(i));
+  const missing: string[] = [], unfit: string[] = [];
+  // Missing parts hold their place while later parts are checked, so two parts competing for
+  // one hardpoint aren't both reported (and offered for sale) as missing
+  const placeholders = new Set<Component>();
+  for (const t of need) {
+    // Fit first, so a part that can never mount here isn't offered for sale as "missing"
+    if (f.kind !== 'mech' || canMount(f, t.id, t.loc as Loc)) { unfit.push(t.id); continue; }
+    const c: Component = { id: t.id, loc: t.loc };
+    f.items.push(c);
+    if ((inv[t.id] ?? 0) <= 0) { missing.push(t.id); placeholders.add(c); continue; }
+    if (item(t.id).kind === 'ammo') c.ammo = item(t.id).ammoShots;
+    inv[t.id]--;
+  }
+  if (placeholders.size) f.items = f.items.filter((c) => !placeholders.has(c));
+  if (armor && f.kind === 'mech') {
+    const mx = maxArmorPer(f);
+    for (const k of ARMOR_KEYS) f.maxArmor[k] = Math.max(0, armor[k] ?? 0);
+    for (const l of MECH_LOCS) {
+      const rk = l + 'R';
+      let over = (f.maxArmor[l] ?? 0) + (f.maxArmor[rk] ?? 0) - mx[l];
+      if (over > 0 && f.maxArmor[rk] !== undefined) { const r = Math.min(over, f.maxArmor[rk]); f.maxArmor[rk] -= r; over -= r; }
+      if (over > 0) f.maxArmor[l] -= over;
+    }
+  }
+  return { missing, unfit };
+}
+
+/** Every component to storage; armor untouched. */
+export function stripLoadout(f: Frame, inv: Record<string, number>): void {
+  applyLoadout(f, [], inv);
+}

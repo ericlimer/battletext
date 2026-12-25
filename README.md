@@ -39,7 +39,7 @@ It plays best at 1280×768 or larger, using mouse and keyboard. Buttons show the
 - Contracts show difficulty skulls, pay, employer against target, the objectives, an intel estimate of the opposition and a battlefield survey minimap generated from the contract's own map. You negotiate a split between C-Bills and salvage. Your MRB rating gates contract difficulty. Faction reputation runs from Loathed to Honored and affects pay and prices.
 - Salvage: you make priority picks from the pool and the remaining shares are random. Three parts of a chassis let you assemble a 'Mech.
 - In the 'Mech Bay, repairs and refits are work orders that take MechTech hours. There is cold storage, and you can sell 'Mechs. Cored 'Mechs are recovered as wrecks unless your whole lance is lost.
-- The **Mech Lab** enforces Ballistic, Energy, Missile and Support hardpoints, slots, tonnage, jump-jet classes and armor allocation (front and rear), and warns you about heat and ammo. Refits cost time and money.
+- The **Mech Lab** enforces Ballistic, Energy, Missile and Support hardpoints, slots, tonnage, jump-jet classes and armor allocation (front and rear), and warns you about heat and ammo. Restore stock, Strip all and Copy from… (another 'Mech of the same chassis) rework the whole loadout at once from storage, and parts you don't have can be bought from the local market as part of the refit. Refits cost time and money.
 - The Barracks lets you spend XP on Gunnery, Piloting, Guts and Tactics, unlock abilities at 5 and 8, heal injuries in the medbay, and record deaths and service history. The hiring hall is at the planet you're docked at.
 - Markets are per system, with stock driven by planet tags and prices affected by reputation. There are +/++/+++ weapon variants and rare LosTech. Pirate and frontier systems host a members-only black market.
 - The Finance screen has expense levels from Spartan to Extravagant, a funds-history chart and a career ledger. Morale also moves with mission results and deaths; Inspired crews learn faster and miserable ones desert. You can take emergency loans, and you can go bankrupt.
@@ -56,6 +56,7 @@ npm run typecheck
 npm run check          # validate the 'Mech roster (slots, hardpoints, tonnage)
 node scripts/run.mjs scripts/sim.ts 30 battle,ambush 4    # headless AI battles
 node scripts/run.mjs scripts/career-sim.ts 7 h            # headless 1,200-day career bot
+node scripts/run.mjs scripts/loadout-test.ts              # Mech Lab bulk loadout checks
 node scripts/shot.mjs "skirmish=battle&seed=3" shots/a.png 2500   # screenshot (Playwright)
 ```
 
